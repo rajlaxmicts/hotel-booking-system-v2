@@ -1,0 +1,92 @@
+name: Simple Java PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+
+    steps:
+      # ✅ Step 1: Checkout code
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # ✅ Step 2: Install GitHub CLI (needed for comments)
+      - name: Install GitHub CLI
+        run: |
+          sudo apt-get update
+          sudo apt-get install gh -y
+
+      # ✅ Step 3: Get changed files
+      - name: Get changed files
+        run: |
+          git fetch origin ${{ github.base_ref }}
+          git diff --name-only origin/${{ github.base_ref }} > files.txt
+          cat files.txt
+
+      # ✅ Step 4: Review Java files and add comments
+      - name: Review Java files and comment
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          while read file; do
+            echo "Checking $file"
+
+            # ✅ Only process Java files
+            if [[ "$file" != *.java ]]; then
+              continue
+            fi
+
+            # ✅ Skip deleted files
+            if [ ! -f "$file" ]; then
+              continue
+            fi
+
+            # -------------------------------
+            # ❌ Rule 1: System.out.println
+            # -------------------------------
+            match=$(grep -n "System.out.println" "$file" || true)
+            if [ -n "$match" ]; then
+              line=$(echo "$match" | head -1 | cut -d: -f1)
+
+              gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments \
+                -f body="❌ Avoid System.out.println. Use logger instead (SLF4J/Log4j)." \
+                -f path="$file" \
+                -f line=$line \
+                -f side="RIGHT"
+            fi
+
+            # -------------------------------
+            # ⚠️ Rule 2: TODO check
+            # -------------------------------
+            match=$(grep -n "TODO" "$file" || true)
+            if [ -n "$match" ]; then
+              line=$(echo "$match" | head -1 | cut -d: -f1)
+
+              gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments \
+                -f body="⚠️ TODO found. Please resolve before merging." \
+                -f path="$file" \
+                -f line=$line \
+                -f side="RIGHT"
+            fi
+
+            # -------------------------------
+            # ❌ Rule 3: Empty catch block
+            # -------------------------------
+            match=$(grep -nE "catch *\(.*\) *\{ *\}" "$file" || true)
+            if [ -n "$match" ]; then
+              line=$(echo "$match" | head -1 | cut -d: -f1)
+
+              gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments \
+                -f body="❌ Empty catch block detected. Handle or log the exception." \
+                -f path="$file" \
+                -f line=$line \
+                -f side="RIGHT"
+            fi
+
