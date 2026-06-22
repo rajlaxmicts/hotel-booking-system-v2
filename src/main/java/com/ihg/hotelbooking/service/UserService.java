@@ -46,4 +46,16 @@ public class UserService {
     public Optional<User> findByEmail(String email) {
         return userRepository.findByEmail(email);
     }
+
+    
+    public User registerUserTestTemp(User user) {
+        System.out.println("Registering user: " + user.getUsername() + " with email: " + user.getEmail());
+        System.out.println("User roles before save: " + user.getRoles());
+        
+        user.setPassword(passwordEncoder.encode(user.getPassword()));
+        User savedUser = userRepository.save(user);
+        
+        System.out.println("User saved with ID: " + savedUser.getId() + " and roles: " + savedUser.getRoles());
+        return savedUser;
+    }
 }
